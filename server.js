@@ -95,7 +95,9 @@ app.get("/api/user/me", auth, async (req, res) => {
   // Token the iPhone app attaches to Apple purchases (see routes/appleSubscription.js)
   if (!u.appleAccountToken) {
     u.appleAccountToken = randomUUID();
-    await u.save().catch((e) => console.error("appleAccountToken save failed:", e.message));
+    await u
+      .save()
+      .catch((e) => console.error("appleAccountToken save failed:", e.message));
   }
   res.json({
     name: u.name,
@@ -115,7 +117,10 @@ app.delete("/api/user/me", auth, async (req, res) => {
     // Stop any auto-renewing subscription first, so a deleted account is
     // never charged again. If Stripe can't be reached, don't delete.
     const u = req.user;
-    const subIds = [u.stripeSubscriptionId, u.pendingStripeSubscriptionId].filter(Boolean);
+    const subIds = [
+      u.stripeSubscriptionId,
+      u.pendingStripeSubscriptionId,
+    ].filter(Boolean);
     for (const id of new Set(subIds)) {
       const sub = await stripe.subscriptions.retrieve(id).catch((e) => {
         if (e.code === "resource_missing") return null;
@@ -135,8 +140,21 @@ app.delete("/api/user/me", auth, async (req, res) => {
 });
 app.use("/api/subscription/apple", appleSubscriptionRoutes);
 app.use("/api/subscription", subscriptionRoutes);
-
-app.get("/api/:endpoint",auth, requirePlan, async (req, res) => {
+app.get("/api/sea-temperature", auth, async (req, res) => {
+  try {
+    const response = await callWordPress("marine-forecast");
+    const list = Array.isArray(response.data) ? response.data : [];
+    res.json(list.map((d) => ({ date: d.date, temperature: d.temperature })));
+  } catch (error) {
+    console.error(
+      "WP ERROR: sea-temperature",
+      error.response?.status,
+      error.response?.data || error.message,
+    );
+    res.status(502).json({ error: "Failed to fetch data" });
+  }
+});
+app.get("/api/:endpoint", auth, requirePlan, async (req, res) => {
   try {
     const { endpoint } = req.params;
     const queryParams = req.query;
